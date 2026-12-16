@@ -1375,4 +1375,415 @@ if(encryptionKey)renderArchive();
 
 
 
+<style>
+body{
+background:#101114;
+padding:18px 14px 110px;
+color:#f4f5f7
+}
+#app>h1,#app>br{display:none}
+.card{
+background:linear-gradient(135deg,#202227,#191b20);
+border:1px solid #303239;
+border-radius:20px;
+padding:16px;
+margin-bottom:12px
+}
+.balance{
+font-size:34px;
+color:#42df91;
+margin:8px 0
+}
+.finance-tabs button.active{
+background:#19ce76;
+color:#fff
+}
+.finance-nav{
+position:fixed;
+bottom:max(10px,env(safe-area-inset-bottom));
+left:50%;
+transform:translateX(-50%);
+width:calc(100% - 22px);
+max-width:570px;
+display:flex;
+background:#202227;
+border:1px solid #34363d;
+border-radius:20px;
+padding:10px 3px;
+z-index:100
+}
+.finance-nav button{
+flex:1;
+background:transparent;
+color:#a7a7ae;
+font-size:10px;
+margin:0;
+padding:4px 0
+}
+.finance-nav button.active{color:#42df91}
+.finance-nav svg{
+display:block;
+margin:0 auto 5px;
+width:25px;
+height:25px;
+stroke:currentColor;
+fill:none;
+stroke-width:1.8;
+stroke-linecap:round;
+stroke-linejoin:round
+}
+.goal-track{
+background:#34373d;
+border-radius:20px;
+overflow:hidden;
+height:22px;
+margin:14px 0
+}
+#goalProgress{
+background:linear-gradient(90deg,#10bd62,#35ef91);
+height:100%;
+border-radius:20px;
+text-align:right;
+padding-right:6px;
+font-size:12px;
+line-height:22px;
+color:#fff
+}
+.dash-head{
+display:flex;
+align-items:center;
+justify-content:space-between;
+margin:8px 4px 20px
+}
+.dash-head h1{
+font-size:25px;
+margin:0 0 5px
+}
+.dash-head button,.dash-eye{
+width:auto;
+margin:0;
+background:#24262c;
+color:white;
+padding:10px
+}
+.dash-top{
+display:flex;
+align-items:center;
+justify-content:space-between
+}
+.dash-top h2{
+font-size:19px;
+margin:0
+}
+.dash-top button{
+width:auto;
+margin:0;
+padding:5px;
+background:transparent;
+color:#a7a7ae;
+font-size:13px
+}
+.dash-totals .card{
+background:none;
+border:0;
+margin:0;
+padding:10px 0 0
+}
+.dash-totals h2{
+font-size:20px;
+margin:5px 0
+}
+.dash-totals .card+.card{
+border-left:1px solid #393b40;
+padding-left:12px
+}
+.dash-private .balance,
+.dash-private .dash-totals h2{
+visibility:hidden
+}
+.dash-goal-foot{
+display:flex;
+justify-content:space-between;
+gap:8px;
+font-size:13px
+}
+.dash-goal-title{
+display:flex;
+justify-content:space-between;
+align-items:center;
+gap:8px
+}
+.dash-goal-title button{
+width:auto;
+margin:0;
+padding:0;
+background:none;
+color:#a7a7ae;
+font-size:14px
+}
+.dash-recent .item:nth-child(n+4){
+display:none
+}
+#financeGraph{display:block}
+.dash-settings button{margin-top:10px}
+</style>
+
+<script>
+(()=>{
+const app=$('app'),
+balanceCard=$('balance').closest('.card'),
+totals=$('income').closest('.row'),
+operation=$('amount').closest('.card'),
+statistics=$('stats').closest('.card'),
+history=$('history').closest('.card'),
+settings=$('restore').closest('.card'),
+archive=$('archiveMonths').closest('.card');
+
+const lockButton=app.querySelector('button[onclick="lock()"]');
+
+const header=document.createElement('div');
+header.className='dash-head';
+header.innerHTML='<div><h1>Привет, Андрей 👋</h1><small>Финансы мастерской</small></div><button type="button" aria-label="Заблокировать">🔒</button>';
+
+header.querySelector('button').onclick=()=>lock();
+app.prepend(header);
+
+const eye=document.createElement('button');
+eye.className='dash-eye';
+eye.textContent='◉';
+eye.setAttribute('aria-label','Скрыть или показать баланс');
+
+const top=document.createElement('div');
+top.className='dash-top';
+
+const balanceLabel=balanceCard.querySelector('small');
+
+top.append(balanceLabel,eye);
+balanceCard.prepend(top);
+
+eye.onclick=()=>balanceCard.classList.toggle('dash-private');
+
+balanceCard.append(totals);
+totals.classList.add('dash-totals');
+
+const goal=document.createElement('div');
+goal.className='card';
+
+goal.innerHTML='<div class="dash-goal-title"><strong>◎ Цель на месяц</strong><button id="changeGoal" type="button"></button></div><div class="goal-track"><div id="goalProgress"></div></div><div class="dash-goal-foot"><small id="goalDone"></small><small id="goalRemaining"></small></div>';
+
+balanceCard.after(goal);
+
+let target=Number(localStorage.getItem('finance-monthly-goal'));
+
+if(!Number.isFinite(target)||target<=0)
+target=50000;
+
+function updateGoal(){
+if(!encryptionKey)return;
+
+const month=graphDate(new Date()).slice(0,7);
+
+const total=records.filter(r=>
+r.type==='income'&&
+r.date.startsWith(month+'-')
+).reduce((s,r)=>s+r.amount,0);
+
+const percent=Math.round(total/target*100);
+
+$('changeGoal').textContent=money(target);
+
+$('goalProgress').style.width=
+Math.min(100,percent)+'%';
+
+$('goalProgress').textContent=
+percent+'%';
+
+$('goalDone').textContent=
+'Выполнено: '+money(total);
+
+$('goalRemaining').textContent=
+'Осталось: '+money(Math.max(0,target-total));
+}
+
+$('changeGoal').onclick=()=>{
+if(!encryptionKey)return;
+
+const v=prompt('Цель на месяц, ₴',target);
+
+if(v===null)return;
+
+const n=Number(v.replace(',','.'));
+
+if(!Number.isFinite(n)||n<=0)return;
+
+try{
+localStorage.setItem('finance-monthly-goal',String(n));
+target=n;
+updateGoal();
+}catch(e){
+alert('Не удалось сохранить цель');
+}
+};
+
+const historyTitle=history.querySelector('h2');
+const historyTop=document.createElement('div');
+
+historyTop.className='dash-top';
+
+const all=document.createElement('button');
+all.textContent='Смотреть все ›';
+
+historyTop.append(historyTitle,all);
+history.prepend(historyTop);
+
+const nav=document.createElement('nav');
+nav.className='finance-nav';
+
+const icons=[
+'<path d="M3 10 12 3l9 7v11h-6v-7H9v7H3z"/>',
+'<circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/>',
+'<circle cx="12" cy="12" r="9"/><path d="M7 12h10"/>',
+'<rect x="3" y="14" width="4" height="7" rx="1"/><rect x="10" y="9" width="4" height="12" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/>',
+'<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>'
+];
+
+const names=[
+'Главная',
+'Доходы',
+'Расходы',
+'Статистика',
+'Настройки'
+];
+
+names.forEach((name,i)=>{
+const b=document.createElement('button');
+
+b.type='button';
+
+b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[i]+'</svg>'+name;
+
+b.onclick=()=>view(i);
+
+nav.append(b);
+});
+
+app.append(nav);
+
+const settingTitle=settings.querySelector('h2');
+
+settingTitle.textContent='Настройки';
+
+settings.classList.add('dash-settings');
+
+settings.append(setupButton,disableButton,lockButton);
+
+setupButton.classList.add('secondary');
+disableButton.classList.add('secondary');
+
+let page=0,expanded=false;
+
+const cards=[
+balanceCard,
+goal,
+operation,
+statistics,
+history,
+settings,
+archive
+];
+
+function applyView(){
+
+const visible=page===0?
+[balanceCard,goal,statistics,history]:
+
+page===1||page===2?
+[operation,history]:
+
+page===3?
+[statistics,archive,history]:
+
+[settings];
+
+cards.forEach(c=>c.hidden=!visible.includes(c));
+
+history.classList.toggle(
+'dash-recent',
+page===0&&!expanded
+);
+
+historyTitle.textContent=
+page===0&&!expanded?
+'Последние операции':
+'История операций';
+
+all.hidden=page!==0||expanded;
+
+Array.from(nav.children).forEach(
+(b,i)=>b.classList.toggle('active',i===page)
+);
+}
+
+function view(i){
+
+if(!encryptionKey)return;
+
+page=i;
+expanded=false;
+
+if(i===1||i===2){
+
+$('type').value=i===1?'income':'expense';
+
+operation.querySelector('h2').textContent=
+i===1?'Добавить доход':'Добавить расход';
+}
+
+applyView();
+
+window.scrollTo(0,0);
+}
+
+all.onclick=()=>{
+expanded=true;
+applyView();
+};
+
+const prevRender=render;
+
+render=function(){
+prevRender();
+updateGoal();
+applyView();
+};
+
+const prevLock=lock;
+
+lock=function(){
+prevLock();
+
+page=0;
+expanded=false;
+
+balanceCard.classList.remove('dash-private');
+
+$('goalDone').textContent='';
+$('goalRemaining').textContent='';
+$('goalProgress').textContent='';
+$('goalProgress').style.width='0';
+$('changeGoal').textContent='';
+
+applyView();
+};
+
+statistics.querySelector('h2').textContent=
+'Динамика прибыли';
+
+applyView();
+
+if(encryptionKey)render();
+
+})();
+</script>
+
 </html>
