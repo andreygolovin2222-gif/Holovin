@@ -626,7 +626,7 @@ setupButton.onclick = async()=>{
     alert('Биометрический вход подключён');
 
   }catch(e){
-    alert('Не удалось подключить Face ID. PIN продолжает работать.');
+    alert(e.name + ': ' + e.message);
   }
 };
 
