@@ -1785,5 +1785,64 @@ if(encryptionKey)render();
 
 })();
 </script>
+  <script>
+(()=>{
+const heading=document.querySelector('.dash-head h1');
+const settings=document.querySelector('.dash-settings');
+
+if(!heading||!settings)return;
+
+const key='holovin-profile-name';
+
+const profile=document.createElement('div');
+profile.style.marginBottom='20px';
+
+profile.innerHTML=`
+<h3>Настройки профиля</h3>
+<small>Ваше имя</small>
+<input id="profileName"
+type="text"
+maxlength="40"
+autocomplete="given-name"
+placeholder="Введите своё имя">
+<button id="saveProfileName"
+type="button">
+Сохранить имя
+</button>
+`;
+
+settings.querySelector('h2').after(profile);
+
+const field=document.getElementById('profileName');
+const button=document.getElementById('saveProfileName');
+
+function updateName(){
+const name=localStorage.getItem(key)||'';
+heading.textContent=name?
+'Привет, '+name+' 👋':'Привет 👋';
+field.value=name;
+}
+
+button.onclick=()=>{
+const name=field.value.trim();
+
+if(!name){
+alert('Введите своё имя');
+return;
+}
+
+try{
+localStorage.setItem(key,name);
+updateName();
+alert('Имя сохранено');
+}catch(e){
+alert('Не удалось сохранить имя');
+}
+};
+
+updateName();
+})();
+</script>
+
 
 </html>
