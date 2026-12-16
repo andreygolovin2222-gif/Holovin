@@ -1,0 +1,269 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#101114">
+<title>Мои финансы</title>
+<style>
+*{box-sizing:border-box}
+body{
+background:#101114;
+color:white;
+font-family:-apple-system,BlinkMacSystemFont,sans-serif;
+margin:0;padding:20px;
+max-width:600px;
+margin:auto;
+}
+h1{font-size:27px}
+.card{
+background:#202227;
+border-radius:22px;
+padding:20px;
+margin-bottom:15px;
+}
+.balance{font-size:36px;font-weight:700}
+.green{color:#42df91}
+.red{color:#ff6475}
+.row{display:flex;gap:12px}
+.row>*{flex:1;min-width:0}
+small{color:#a7a7ae}
+input,select,button{
+width:100%;
+padding:15px;
+margin-top:10px;
+border:0;
+border-radius:13px;
+font-size:16px;
+}
+input,select{
+background:#303239;color:white;
+}
+button{
+background:#42df91;
+color:#101114;
+font-weight:700;
+cursor:pointer;
+}
+.secondary{background:#303239;color:white}
+.item{
+padding:15px 0;
+border-bottom:1px solid #36383e;
+display:flex;
+justify-content:space-between;
+align-items:center;
+gap:10px;
+}
+.item button{
+width:auto;
+padding:8px;
+background:#383a40;
+color:white;
+}
+</style>
+</head>
+<body>
+
+<h1>Мои финансы</h1>
+
+<div class="card">
+<small>Общий баланс</small>
+<div class="balance" id="balance">0 ₴</div>
+</div>
+
+<div class="row">
+<div class="card">
+<small>Доходы</small>
+<h2 class="green" id="income">0 ₴</h2>
+</div>
+<div class="card">
+<small>Расходы</small>
+<h2 class="red" id="expense">0 ₴</h2>
+</div>
+</div>
+
+<div class="card">
+<h2>Новая операция</h2>
+
+<select id="type">
+<option value="income">Доход</option>
+<option value="expense">Расход</option>
+</select>
+
+<input id="amount" type="number"
+inputmode="decimal" min="0.01"
+step="0.01" placeholder="Сумма в гривнах">
+
+<input id="description"
+placeholder="Описание операции">
+
+<input id="date" type="date">
+
+<button onclick="add()">Добавить</button>
+</div>
+
+<div class="card">
+<h2>Статистика</h2>
+<div id="stats"></div>
+</div>
+
+<div class="card">
+<h2>История операций</h2>
+<div id="history"></div>
+</div>
+
+<div class="card">
+<h2>Резервная копия</h2>
+<button class="secondary"
+onclick="backup()">Сохранить данные</button>
+
+<button class="secondary"
+onclick="document.getElementById('restore').click()">
+Восстановить данные
+</button>
+
+<input type="file" id="restore"
+accept=".json,application/json"
+hidden onchange="restoreData(event)">
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const key='my-finance-v1';
+let records=[];
+
+try{
+records=JSON.parse(localStorage.getItem(key)||'[]');
+if(!Array.isArray(records))records=[];
+}catch(e){records=[]}
+
+const now=new Date();
+$('date').value=new Date(
+now.getTime()-now.getTimezoneOffset()*60000
+).toISOString().slice(0,10);
+
+function money(n){
+return Number(n).toLocaleString('uk-UA',{
+minimumFractionDigits:2,
+maximumFractionDigits:2
+})+' ₴';
+}
+
+function save(){
+try{
+localStorage.setItem(key,JSON.stringify(records));
+}catch(e){
+alert('Не удалось сохранить данные. Сделайте резервную копию.');
+}
+render();
+}
+
+function add(){
+const amount=Number($('amount').value);
+if(!Number.isFinite(amount)||amount<=0){
+alert('Введите правильную сумму');
+return;
+}
+records.unshift({
+id:Date.now()+Math.random(),
+type:$('type').value,
+amount:Math.round(amount*100)/100,
+description:$('description').value.trim()||'Без описания',
+date:$('date').value
+});
+$('amount').value='';
+$('description').value='';
+save();
+}
+
+function render(){
+let income=0,expense=0;
+records.forEach(r=>{
+if(r.type==='income')income+=r.amount;
+else expense+=r.amount;
+});
+
+$('balance').textContent=money(income-expense);
+$('income').textContent=money(income);
+$('expense').textContent=money(expense);
+$('stats').textContent='Всего операций: '+records.length+
+' · Расходы от доходов: '+
+(income?Math.round(expense/income*100)+'%':'—');
+
+const history=$('history');
+history.replaceChildren();
+
+if(!records.length){
+history.textContent='Операций пока нет';
+}
+
+records.forEach(r=>{
+const item=document.createElement('div');
+item.className='item';
+
+const info=document.createElement('div');
+const name=document.createElement('div');
+name.textContent=r.description;
+const date=document.createElement('small');
+date.textContent=r.date;
+info.append(name,date);
+
+const value=document.createElement('strong');
+value.className=r.type==='income'?'green':'red';
+value.textContent=(r.type==='income'?'+':'−')+money(r.amount);
+
+const del=document.createElement('button');
+del.textContent='✕';
+del.onclick=()=>{
+if(confirm('Удалить операцию?')){
+records=records.filter(x=>x.id!==r.id);
+save();
+}
+};
+
+item.append(info,value,del);
+history.append(item);
+});
+}
+
+function backup(){
+const blob=new Blob(
+[JSON.stringify(records,null,2)],
+{type:'application/json'}
+);
+const url=URL.createObjectURL(blob);
+const a=document.createElement('a');
+a.href=url;
+a.download='my-finance-backup.json';
+a.click();
+setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+async function restoreData(event){
+try{
+const data=JSON.parse(await event.target.files[0].text());
+
+if(!Array.isArray(data)||!data.every(r=>
+r&&typeof r.id==='number'&&
+Number.isFinite(r.amount)&&r.amount>0&&
+['income','expense'].includes(r.type)&&
+typeof r.description==='string'&&
+typeof r.date==='string'
+))throw new Error();
+
+if(confirm('Заменить текущие записи резервной копией?')){
+records=data;
+save();
+}
+}catch(e){
+alert('Неправильный файл резервной копии');
+}
+event.target.value='';
+}
+
+render();
+</script>
+</body>
+</html>
