@@ -1843,6 +1843,43 @@ alert('Не удалось сохранить имя');
 updateName();
 })();
 </script>
+  <script>
+(()=>{
+let autoFacePending = true;
+
+function autoFaceLogin(){
+if(!autoFacePending)return;
+if(document.hidden)return;
+if(!document.hasFocus())return;
+if(busy || encryptionKey)return;
+
+if(!localStorage.getItem(faceKey))return;
+if(faceButton.hidden || faceButton.disabled)return;
+
+autoFacePending = false;
+faceButton.click();
+}
+
+function scheduleFaceLogin(){
+setTimeout(autoFaceLogin,350);
+}
+
+window.addEventListener('load',scheduleFaceLogin);
+window.addEventListener('pageshow',scheduleFaceLogin);
+window.addEventListener('focus',scheduleFaceLogin);
+
+document.addEventListener('visibilitychange',()=>{
+if(document.hidden){
+if(!busy)autoFacePending=true;
+}else{
+scheduleFaceLogin();
+}
+});
+
+scheduleFaceLogin();
+})();
+</script>
+
 
 
 </html>
