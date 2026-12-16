@@ -776,5 +776,301 @@ $('chosenMonth').onchange=updateStatistics;
 
 updateStatistics();
 </script>
+  <script>
+const statPanel = $('stats');
+
+statPanel.innerHTML = `
+<style>
+.finance-tabs{
+display:flex;
+gap:5px;
+background:#151619;
+padding:4px;
+border-radius:12px;
+margin-bottom:18px;
+}
+.finance-tabs button{
+margin:0;
+padding:11px 3px;
+background:transparent;
+color:#a7a7ae;
+font-size:12px;
+}
+.finance-tabs button.active{
+background:#383a40;
+color:white;
+}
+.finance-line{
+display:flex;
+justify-content:space-between;
+padding:12px 0;
+font-size:16px;
+}
+</style>
+
+<div class="finance-tabs" id="financeTabs">
+<button data-range="day">День</button>
+<button data-range="week">Неделя</button>
+<button data-range="month" class="active">Месяц</button>
+<button data-range="year">Год</button>
+</div>
+
+<small>Чистая прибыль</small>
+<div id="graphProfit"
+style="font-size:32px;font-weight:700;
+margin:8px 0 18px"></div>
+
+<svg id="financeGraph"
+viewBox="0 0 340 190"
+style="width:100%;touch-action:pan-y">
+</svg>
+
+<small id="graphDetails"></small>
+
+<div style="border-top:1px solid #36383e;
+margin-top:18px">
+
+<div class="finance-line">
+<span>Доходы</span>
+<strong class="green" id="graphIncome"></strong>
+</div>
+
+<div class="finance-line">
+<span>Расходы</span>
+<strong class="red" id="graphExpense"></strong>
+</div>
+
+</div>
+`;
+
+let graphRange='month';
+
+function graphDate(d){
+return new Date(d.getTime()-
+d.getTimezoneOffset()*60000)
+.toISOString().slice(0,10);
+}
+
+function financeGraphRender(){
+if(!encryptionKey)return;
+
+const today=new Date();
+const end=graphDate(today);
+const start=new Date(today);
+
+if(graphRange==='week'){
+start.setDate(start.getDate()-
+((start.getDay()+6)%7));
+}
+if(graphRange==='month'){
+start.setDate(1);
+}
+if(graphRange==='year'){
+start.setMonth(0,1);
+}
+
+const from=graphDate(start);
+
+const list=records.filter(r=>
+r.date>=from&&r.date<=end
+).slice().sort((a,b)=>
+a.date.localeCompare(b.date)||a.id-b.id);
+
+let income=0;
+let expense=0;
+let profit=0;
+
+const data=[{date:from,value:0}];
+
+list.forEach(r=>{
+if(r.type==='income'){
+income+=r.amount;
+profit+=r.amount;
+}else{
+expense+=r.amount;
+profit-=r.amount;
+}
+data.push({date:r.date,value:profit});
+});
+
+data.push({date:end,value:profit});
+
+$('graphProfit').textContent=money(profit);
+$('graphProfit').className=
+profit>=0?'green':'red';
+
+$('graphIncome').textContent=money(income);
+$('graphExpense').textContent=money(expense);
+
+const min=Math.min(0,...data.map(d=>d.value));
+const max=Math.max(0,...data.map(d=>d.value));
+const range=max-min||1;
+
+const points=data.map((d,i)=>({
+x:8+i*278/(data.length-1),
+y:140-(d.value-min)/range*125
+}));
+
+const line=points.map(p=>
+p.x+','+p.y).join(' ');
+
+const color=profit>=0?'#42df91':'#ff6475';
+
+const svg=$('financeGraph');
+
+svg.innerHTML=`
+<defs>
+<linearGradient id="financeGradient"
+x1="0" y1="0" x2="0" y2="1">
+<stop offset="0%" stop-color="${color}"
+stop-opacity=".23"/>
+<stop offset="100%" stop-color="${color}"
+stop-opacity="0"/>
+</linearGradient>
+</defs>
+`;
+
+for(let i=0;i<4;i++){
+const y=15+i*125/3;
+const value=max-i*range/3;
+
+svg.innerHTML+=`
+<line x1="8" x2="286"
+y1="${y}" y2="${y}"
+stroke="#41434a"
+stroke-dasharray="4 4"/>
+<text x="295" y="${y+4}"
+font-size="9" fill="#a7a7ae">
+${Math.round(value)}
+</text>`;
+}
+
+svg.innerHTML+=`
+<polygon points="8,140 ${line} 286,140"
+fill="url(#financeGradient)"/>
+<polyline points="${line}"
+fill="none"
+stroke="${color}"
+stroke-width="2.5"
+stroke-linecap="round"
+stroke-linejoin="round"/>
+<line id="graphCursor"
+x1="0" x2="0" y1="10" y2="145"
+stroke="#a7a7ae"
+stroke-dasharray="4 4"
+visibility="hidden"/>
+<circle id="graphDot"
+r="4" fill="${color}"
+stroke="white"
+visibility="hidden"/>
+`;
+
+for(let i=0;i<3;i++){
+const index=Math.round(
+i*(data.length-1)/2);
+
+const label=new Date(
+data[index].date+'T12:00:00'
+).toLocaleDateString('ru-RU',{
+day:'numeric',month:'short'
+});
+
+svg.innerHTML+=`
+<text x="${8+i*139}" y="168"
+font-size="10"
+text-anchor="${i===0?'start':
+i===2?'end':'middle'}"
+fill="#a7a7ae">${label}</text>`;
+}
+
+$('graphDetails').textContent=
+'Операций: '+list.length;
+
+function selectPoint(e){
+const rect=svg.getBoundingClientRect();
+const x=(e.clientX-rect.left)*
+340/rect.width;
+
+const i=Math.max(0,Math.min(
+points.length-1,
+Math.round((x-8)/278*
+(points.length-1))));
+
+const p=points[i];
+const cursor=$('graphCursor');
+const dot=$('graphDot');
+
+cursor.setAttribute('x1',p.x);
+cursor.setAttribute('x2',p.x);
+cursor.setAttribute('visibility','visible');
+
+dot.setAttribute('cx',p.x);
+dot.setAttribute('cy',p.y);
+dot.setAttribute('visibility','visible');
+
+$('graphDetails').textContent=
+data[i].date+' · '+money(data[i].value);
+}
+
+svg.onpointerdown=selectPoint;
+svg.onpointermove=e=>{
+if(e.buttons||e.pointerType==='touch'){
+selectPoint(e);
+}
+};
+}
+
+$('financeTabs').querySelectorAll('button')
+.forEach(button=>{
+button.onclick=()=>{
+graphRange=button.dataset.range;
+
+$('financeTabs').querySelectorAll('button')
+.forEach(b=>b.classList.toggle(
+'active',b===button));
+
+financeGraphRender();
+};
+});
+
+// Используем исходную отрисовку финансов,
+// минуя предыдущий блок статистики.
+render=function(){
+const nodes=Array.from(statPanel.childNodes);
+originalRender();
+statPanel.replaceChildren(...nodes);
+financeGraphRender();
+};
+
+const financeOldLock=lock;
+
+lock=function(){
+financeOldLock();
+clearFinanceGraph();
+};
+
+function clearFinanceGraph(){
+statPanel.replaceChildren(...financeNodes);
+$('financeGraph').replaceChildren();
+$('graphProfit').textContent='';
+$('graphIncome').textContent='';
+$('graphExpense').textContent='';
+$('graphDetails').textContent='';
+}
+
+const financeNodes=Array.from(
+statPanel.childNodes);
+
+document.addEventListener(
+'visibilitychange',()=>{
+if(document.hidden)clearFinanceGraph();
+});
+
+window.addEventListener(
+'pagehide',clearFinanceGraph);
+
+if(encryptionKey)financeGraphRender();
+</script>
+
 
 </html>
