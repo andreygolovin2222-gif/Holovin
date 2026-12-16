@@ -1965,6 +1965,203 @@ updateEye();
 updateEye();
 })();
 </script>
+  <style>
+.pin-settings{
+background:#191b20;
+border:1px solid #36383e;
+border-radius:15px;
+padding:15px;
+margin:15px 0;
+}
+.pin-settings summary{
+cursor:pointer;
+font-size:16px;
+font-weight:600;
+}
+.pin-settings label{
+display:block;
+margin-top:15px;
+font-size:13px;
+color:#a7a7ae;
+}
+#pinChangeMessage{
+color:#ff6475;
+font-size:13px;
+}
+</style>
+
+<script>
+(()=>{
+const settings=document.querySelector('.dash-settings');
+if(!settings||document.getElementById('pinSettings'))return;
+
+const section=document.createElement('details');
+section.className='pin-settings';
+section.id='pinSettings';
+
+section.innerHTML=`
+<summary>🔒 Изменить PIN-код</summary>
+
+<form id="pinChangeForm" autocomplete="off">
+
+<label>Текущий PIN-код</label>
+<input id="currentPin" type="password"
+inputmode="numeric" maxlength="6"
+placeholder="••••••" required>
+
+<label>Новый PIN-код</label>
+<input id="newPin" type="password"
+inputmode="numeric" maxlength="6"
+placeholder="••••••" required>
+
+<label>Повторите новый PIN-код</label>
+<input id="repeatPin" type="password"
+inputmode="numeric" maxlength="6"
+placeholder="••••••" required>
+
+<button id="changePinButton" type="submit">
+Сохранить новый PIN-код
+</button>
+
+<p id="pinChangeMessage"></p>
+
+</form>
+`;
+
+settings.append(section);
+
+function clearPinFields(){
+$('pinChangeForm').reset();
+$('pinChangeMessage').textContent='';
+section.open=false;
+}
+
+$('pinChangeForm').onsubmit=async(e)=>{
+e.preventDefault();
+
+if(!encryptionKey||busy)return;
+
+const current=$('currentPin').value;
+const next=$('newPin').value;
+const repeat=$('repeatPin').value;
+const message=$('pinChangeMessage');
+
+message.textContent='';
+
+if(!/^\d{6}$/.test(current)||
+!/^\d{6}$/.test(next)){
+message.textContent='PIN должен содержать 6 цифр';
+return;
+}
+
+if(next!==repeat){
+message.textContent='Новые PIN-коды не совпадают';
+return;
+}
+
+if(current===next){
+message.textContent='Придумайте другой PIN-код';
+return;
+}
+
+if(!confirm(
+'Изменить PIN? Face ID потребуется подключить заново.'
+))return;
+
+if(!encryptionKey||busy)return;
+
+const activeSession=session;
+busy=true;
+$('changePinButton').disabled=true;
+$('app').inert=true;
+
+let success=false;
+
+try{
+await pending;
+
+if(session!==activeSession||
+!encryptionKey||document.hidden)return;
+
+const box=JSON.parse(
+localStorage.getItem(vault)
+);
+
+const currentKey=await derive(
+current,new Uint8Array(box.salt)
+);
+
+await crypto.subtle.decrypt({
+name:'AES-GCM',
+iv:new Uint8Array(box.iv)
+},currentKey,new Uint8Array(box.data));
+
+if(session!==activeSession||
+!encryptionKey||document.hidden)return;
+
+const snapshot=JSON.parse(
+JSON.stringify(records)
+);
+
+if(!valid(snapshot))throw new Error();
+
+const newSalt=random(16);
+const newKey=await derive(next,newSalt);
+
+const encrypted=await encrypt(
+snapshot,newKey,newSalt
+);
+
+if(session!==activeSession||
+!encryptionKey||document.hidden)return;
+
+localStorage.setItem(vault,encrypted);
+
+encryptionKey=newKey;
+salt=newSalt;
+success=true;
+
+localStorage.removeItem(faceKey);
+refreshFace();
+
+}catch(error){
+if(!success&&session===activeSession){
+message.textContent=
+'Неверный текущий PIN или ошибка сохранения';
+}
+}finally{
+busy=false;
+$('app').inert=false;
+$('changePinButton').disabled=false;
+}
+
+if(success){
+clearPinFields();
+lock();
+$('message').textContent=
+'PIN изменён. Введите новый PIN-код.';
+}
+
+};
+
+const lockBeforePinChange=lock;
+
+lock=function(){
+clearPinFields();
+lockBeforePinChange();
+};
+
+document.addEventListener(
+'visibilitychange',()=>{
+if(document.hidden)clearPinFields();
+});
+
+window.addEventListener(
+'pagehide',clearPinFields);
+
+})();
+</script>
+
 
 
 
