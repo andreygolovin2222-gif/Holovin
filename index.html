@@ -1879,6 +1879,93 @@ scheduleFaceLogin();
 scheduleFaceLogin();
 })();
 </script>
+  <style>
+.privacy-mode #balance,
+.privacy-mode #income,
+.privacy-mode #expense,
+.privacy-mode #graphProfit,
+.privacy-mode #graphIncome,
+.privacy-mode #graphExpense,
+.privacy-mode #changeGoal,
+.privacy-mode #goalDone,
+.privacy-mode #goalRemaining{
+visibility:hidden!important;
+position:relative;
+}
+
+.privacy-mode #balance::after,
+.privacy-mode #income::after,
+.privacy-mode #expense::after,
+.privacy-mode #graphProfit::after,
+.privacy-mode #graphIncome::after,
+.privacy-mode #graphExpense::after,
+.privacy-mode #changeGoal::after,
+.privacy-mode #goalDone::after,
+.privacy-mode #goalRemaining::after{
+content:'••••••';
+visibility:visible;
+position:absolute;
+left:0;
+top:0;
+color:#a7a7ae;
+}
+
+.privacy-mode #financeGraph,
+.privacy-mode #graphDetails,
+.privacy-mode .goal-track,
+.privacy-mode #history,
+.privacy-mode #archiveMonths,
+.privacy-mode #archiveDetail{
+visibility:hidden!important;
+}
+
+.dash-eye svg{
+width:24px;
+height:24px;
+fill:none;
+stroke:currentColor;
+stroke-width:1.8;
+stroke-linecap:round;
+stroke-linejoin:round;
+}
+</style>
+
+<script>
+(()=>{
+const app=$('app');
+const eye=document.querySelector('.dash-eye');
+
+if(!app||!eye)return;
+
+function updateEye(){
+const hidden=app.classList.contains('privacy-mode');
+
+eye.innerHTML=hidden?
+`<svg viewBox="0 0 24 24">
+<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"/>
+<circle cx="12" cy="12" r="3"/>
+<path d="M3 3l18 18"/>
+</svg>`:
+`<svg viewBox="0 0 24 24">
+<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"/>
+<circle cx="12" cy="12" r="3"/>
+</svg>`;
+
+eye.setAttribute('aria-pressed',String(hidden));
+}
+
+eye.onclick=()=>{
+$('balance').closest('.card')
+.classList.remove('dash-private');
+
+app.classList.toggle('privacy-mode');
+updateEye();
+};
+
+updateEye();
+})();
+</script>
+
 
 
 
