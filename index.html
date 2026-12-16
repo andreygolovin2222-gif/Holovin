@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -6,16 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#101114">
+<link rel="manifest" href="./manifest.json">
 <title>Мои финансы</title>
 <style>
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{
 background:#101114;
 color:white;
 font-family:-apple-system,BlinkMacSystemFont,sans-serif;
-margin:0;padding:20px;
+margin:auto;padding:20px;
 max-width:600px;
-margin:auto;
 }
 h1{font-size:27px}
 .card{
@@ -57,16 +57,43 @@ align-items:center;
 gap:10px;
 }
 .item button{
-width:auto;
-padding:8px;
-background:#383a40;
-color:white;
+width:auto;padding:8px;
+background:#383a40;color:white;
 }
+#lockScreen{
+padding-top:20vh;
+text-align:center;
+}
+#pin{
+text-align:center;
+letter-spacing:8px;
+font-size:25px;
+}
+#message{color:#ff6475}
 </style>
 </head>
 <body>
 
+<div id="lockScreen">
+<h1>🔒 Мои финансы</h1>
+<div class="card">
+<p id="lockTitle">Введите PIN-код</p>
+<input id="pin" type="password"
+inputmode="numeric" maxlength="6"
+autocomplete="off" placeholder="••••••">
+<button id="enter" onclick="unlock()">Войти</button>
+<p id="message"></p>
+</div>
+</div>
+
+<main id="app" hidden>
+
 <h1>Мои финансы</h1>
+<button class="secondary" onclick="lock()">
+🔒 Заблокировать
+</button>
+
+<br><br>
 
 <div class="card">
 <small>Общий баланс</small>
@@ -86,21 +113,16 @@ color:white;
 
 <div class="card">
 <h2>Новая операция</h2>
-
 <select id="type">
 <option value="income">Доход</option>
 <option value="expense">Расход</option>
 </select>
-
 <input id="amount" type="number"
 inputmode="decimal" min="0.01"
 step="0.01" placeholder="Сумма в гривнах">
-
 <input id="description"
 placeholder="Описание операции">
-
 <input id="date" type="date">
-
 <button onclick="add()">Добавить</button>
 </div>
 
@@ -116,28 +138,197 @@ placeholder="Описание операции">
 
 <div class="card">
 <h2>Резервная копия</h2>
-<button class="secondary"
-onclick="backup()">Сохранить данные</button>
-
+<button class="secondary" onclick="backup()">
+Сохранить данные
+</button>
 <button class="secondary"
 onclick="document.getElementById('restore').click()">
 Восстановить данные
 </button>
-
 <input type="file" id="restore"
 accept=".json,application/json"
 hidden onchange="restoreData(event)">
 </div>
 
+</main>
+
 <script>
 const $=id=>document.getElementById(id);
-const key='my-finance-v1';
+const vault='my-finance-encrypted-v2';
+const oldKey='my-finance-v1';
+
 let records=[];
+let encryptionKey=null;
+let salt=null;
+let pending=Promise.resolve();
+let busy=false;
+let firstPin=null;
+let session=0;
+
+const encoder=new TextEncoder();
+const decoder=new TextDecoder();
+
+function random(n){
+return crypto.getRandomValues(new Uint8Array(n));
+}
+
+async function derive(pin,s){
+const material=await crypto.subtle.importKey(
+'raw',encoder.encode(pin),'PBKDF2',
+false,['deriveKey']);
+
+return crypto.subtle.deriveKey({
+name:'PBKDF2',
+salt:s,
+iterations:600000,
+hash:'SHA-256'
+},material,{
+name:'AES-GCM',length:256
+},false,['encrypt','decrypt']);
+}
+
+async function encrypt(data,k,s){
+const iv=random(12);
+const encrypted=await crypto.subtle.encrypt(
+{name:'AES-GCM',iv},
+k,encoder.encode(JSON.stringify(data)));
+
+return JSON.stringify({
+salt:Array.from(s),
+iv:Array.from(iv),
+data:Array.from(new Uint8Array(encrypted))
+});
+}
+
+function valid(data){
+return Array.isArray(data)&&data.every(r=>
+r&&typeof r.id==='number'&&
+Number.isFinite(r.amount)&&r.amount>0&&
+['income','expense'].includes(r.type)&&
+typeof r.description==='string'&&
+typeof r.date==='string');
+}
+
+function updateTitle(){
+$('lockTitle').textContent=
+localStorage.getItem(vault)?
+'Введите PIN-код':
+'Создайте PIN-код из 6 цифр';
+}
+
+async function unlock(){
+if(busy)return;
+
+const pin=$('pin').value;
+$('pin').value='';
+
+if(!/^\d{6}$/.test(pin)){
+$('message').textContent='Введите 6 цифр';
+return;
+}
+
+busy=true;
+$('enter').disabled=true;
+$('message').textContent='';
+const attempt=++session;
 
 try{
-records=JSON.parse(localStorage.getItem(key)||'[]');
-if(!Array.isArray(records))records=[];
-}catch(e){records=[]}
+await pending;
+const saved=localStorage.getItem(vault);
+let k,s,data;
+
+if(saved){
+const box=JSON.parse(saved);
+s=new Uint8Array(box.salt);
+k=await derive(pin,s);
+
+const decrypted=await crypto.subtle.decrypt({
+name:'AES-GCM',
+iv:new Uint8Array(box.iv)
+},k,new Uint8Array(box.data));
+
+data=JSON.parse(decoder.decode(decrypted));
+
+}else{
+if(firstPin===null){
+firstPin=pin;
+$('lockTitle').textContent='Повторите PIN-код';
+return;
+}
+
+if(firstPin!==pin){
+firstPin=null;
+updateTitle();
+$('message').textContent='PIN-коды не совпадают';
+return;
+}
+
+firstPin=null;
+s=random(16);
+k=await derive(pin,s);
+
+data=JSON.parse(
+localStorage.getItem(oldKey)||'[]');
+
+if(!valid(data))throw new Error();
+
+const encrypted=await encrypt(data,k,s);
+if(attempt!==session)return;
+
+localStorage.setItem(vault,encrypted);
+localStorage.removeItem(oldKey);
+}
+
+if(!valid(data))throw new Error();
+if(attempt!==session||document.hidden)return;
+
+records=data;
+salt=s;
+encryptionKey=k;
+
+render();
+$('lockScreen').hidden=true;
+$('app').hidden=false;
+
+}catch(e){
+$('message').textContent=
+'Неверный PIN или ошибка чтения данных';
+}finally{
+busy=false;
+$('enter').disabled=false;
+}
+}
+
+function lock(){
+session++;
+$('app').hidden=true;
+$('lockScreen').hidden=false;
+encryptionKey=null;
+salt=null;
+records=[];
+firstPin=null;
+
+$('history').replaceChildren();
+$('balance').textContent='—';
+$('income').textContent='—';
+$('expense').textContent='—';
+$('stats').textContent='';
+$('amount').value='';
+$('description').value='';
+$('pin').value='';
+$('message').textContent='';
+updateTitle();
+}
+
+document.addEventListener('visibilitychange',()=>{
+if(document.hidden)lock();
+});
+
+window.addEventListener('pagehide',lock);
+
+$('pin').addEventListener('keydown',e=>{
+if(e.key==='Enter')unlock();
+});
 
 const now=new Date();
 $('date').value=new Date(
@@ -152,27 +343,40 @@ maximumFractionDigits:2
 }
 
 function save(){
-try{
-localStorage.setItem(key,JSON.stringify(records));
-}catch(e){
-alert('Не удалось сохранить данные. Сделайте резервную копию.');
-}
+if(!encryptionKey)return;
+const snapshot=JSON.parse(JSON.stringify(records));
+const k=encryptionKey;
+const s=salt;
+
+pending=pending.then(async()=>{
+const encrypted=await encrypt(snapshot,k,s);
+localStorage.setItem(vault,encrypted);
+}).catch(()=>{
+alert('Ошибка сохранения. Проверьте данные и сделайте резервную копию.');
+});
+
 render();
 }
 
 function add(){
+if(!encryptionKey)return;
+
 const amount=Number($('amount').value);
-if(!Number.isFinite(amount)||amount<=0){
+
+if(!Number.isFinite(amount)||amount<0.01){
 alert('Введите правильную сумму');
 return;
 }
+
 records.unshift({
 id:Date.now()+Math.random(),
 type:$('type').value,
 amount:Math.round(amount*100)/100,
-description:$('description').value.trim()||'Без описания',
+description:$('description').value.trim()||
+'Без описания',
 date:$('date').value
 });
+
 $('amount').value='';
 $('description').value='';
 save();
@@ -180,6 +384,7 @@ save();
 
 function render(){
 let income=0,expense=0;
+
 records.forEach(r=>{
 if(r.type==='income')income+=r.amount;
 else expense+=r.amount;
@@ -188,7 +393,9 @@ else expense+=r.amount;
 $('balance').textContent=money(income-expense);
 $('income').textContent=money(income);
 $('expense').textContent=money(expense);
-$('stats').textContent='Всего операций: '+records.length+
+
+$('stats').textContent=
+'Всего операций: '+records.length+
 ' · Расходы от доходов: '+
 (income?Math.round(expense/income*100)+'%':'—');
 
@@ -206,18 +413,21 @@ item.className='item';
 const info=document.createElement('div');
 const name=document.createElement('div');
 name.textContent=r.description;
+
 const date=document.createElement('small');
 date.textContent=r.date;
 info.append(name,date);
 
 const value=document.createElement('strong');
 value.className=r.type==='income'?'green':'red';
-value.textContent=(r.type==='income'?'+':'−')+money(r.amount);
+value.textContent=
+(r.type==='income'?'+':'−')+money(r.amount);
 
 const del=document.createElement('button');
 del.textContent='✕';
+
 del.onclick=()=>{
-if(confirm('Удалить операцию?')){
+if(encryptionKey&&confirm('Удалить операцию?')){
 records=records.filter(x=>x.id!==r.id);
 save();
 }
@@ -229,29 +439,35 @@ history.append(item);
 }
 
 function backup(){
+if(!encryptionKey)return;
+if(!confirm('Копия не зашифрована. Храните её только в безопасном месте. Продолжить?'))return;
+
 const blob=new Blob(
 [JSON.stringify(records,null,2)],
-{type:'application/json'}
-);
+{type:'application/json'});
+
 const url=URL.createObjectURL(blob);
 const a=document.createElement('a');
 a.href=url;
 a.download='my-finance-backup.json';
 a.click();
+
 setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
 async function restoreData(event){
+const current=session;
 try{
-const data=JSON.parse(await event.target.files[0].text());
+const file=event.target.files[0];
+if(!file)return;
 
-if(!Array.isArray(data)||!data.every(r=>
-r&&typeof r.id==='number'&&
-Number.isFinite(r.amount)&&r.amount>0&&
-['income','expense'].includes(r.type)&&
-typeof r.description==='string'&&
-typeof r.date==='string'
-))throw new Error();
+const data=JSON.parse(await file.text());
+if(!valid(data))throw new Error();
+
+if(!encryptionKey||current!==session){
+alert('Разблокируйте приложение и повторите импорт.');
+return;
+}
 
 if(confirm('Заменить текущие записи резервной копией?')){
 records=data;
@@ -259,17 +475,17 @@ save();
 }
 }catch(e){
 alert('Неправильный файл резервной копии');
-}
+}finally{
 event.target.value='';
 }
+}
 
-render();
-</script>
-</body>
-  <link rel="manifest" href="./manifest.json">
-<script>
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js');
+updateTitle();
+
+if('serviceWorker' in navigator){
+navigator.serviceWorker.register('./sw.js')
+.catch(console.error);
 }
 </script>
+</body>
 </html>
