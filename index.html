@@ -1071,6 +1071,308 @@ window.addEventListener(
 
 if(encryptionKey)financeGraphRender();
 </script>
+  <script>
+const archiveCard=document.createElement('div');
+archiveCard.className='card';
+
+archiveCard.innerHTML=`
+<div style="display:flex;align-items:center;
+justify-content:space-between;gap:10px">
+<h2 style="font-size:19px">
+История по месяцам
+</h2>
+<select id="archiveYear"
+style="width:90px;margin:0;padding:10px">
+</select>
+</div>
+
+<div id="archiveMonths"></div>
+
+<div id="archiveDetail" hidden>
+<h3 id="archiveTitle"></h3>
+<svg id="archiveGraph"
+viewBox="0 0 320 160"
+style="width:100%"></svg>
+<small id="archiveInfo"></small>
+<button class="secondary"
+id="archiveClose">Закрыть график</button>
+</div>
+`;
+
+$('stats').parentElement.after(archiveCard);
+
+const monthNames=[
+'Январь','Февраль','Март',
+'Апрель','Май','Июнь',
+'Июль','Август','Сентябрь',
+'Октябрь','Ноябрь','Декабрь'
+];
+
+function archiveData(year,month){
+const prefix=year+'-'+
+String(month+1).padStart(2,'0');
+
+return records.filter(r=>
+r.date.startsWith(prefix+'-'));
+}
+
+function renderArchive(){
+if(!encryptionKey)return;
+
+const select=$('archiveYear');
+const current=new Date().getFullYear();
+const selected=select.value||String(current);
+
+const years=[...new Set([
+current,
+...records.map(r=>Number(r.date.slice(0,4)))
+])].filter(Number.isFinite)
+.sort((a,b)=>b-a);
+
+select.replaceChildren();
+
+years.forEach(year=>{
+const option=document.createElement('option');
+option.value=year;
+option.textContent=year;
+select.append(option);
+});
+
+select.value=years.includes(Number(selected))?
+selected:String(current);
+
+const year=Number(select.value);
+const container=$('archiveMonths');
+
+container.replaceChildren();
+$('archiveDetail').hidden=true;
+
+monthNames.forEach((name,month)=>{
+const list=archiveData(year,month);
+
+let income=0,expense=0;
+
+list.forEach(r=>{
+if(r.type==='income')income+=r.amount;
+else expense+=r.amount;
+});
+
+const profit=income-expense;
+
+const row=document.createElement('div');
+
+row.className='item';
+row.style.cursor='pointer';
+row.style.padding='18px 0';
+
+row.innerHTML=`
+<div style="flex:1">
+<strong style="font-size:17px">
+${name}
+</strong>
+
+<div style="margin-top:7px">
+<small>Доход: ${money(income)}</small>
+</div>
+
+<small>Расход: ${money(expense)}</small>
+</div>
+
+<div style="text-align:right">
+<strong style="font-size:17px"
+class="${profit>=0?'green':'red'}">
+${profit>0?'+':''}${money(profit)}
+</strong>
+
+<div style="margin-top:6px">
+<small>Чистая прибыль</small>
+</div>
+</div>
+
+<span style="color:#777;font-size:22px">
+›
+</span>
+`;
+
+row.onclick=()=>showArchiveMonth(year,month);
+container.append(row);
+});
+}
+
+function showArchiveMonth(year,month){
+if(!encryptionKey)return;
+
+const list=archiveData(year,month);
+const days=new Date(year,month+1,0).getDate();
+const daily=Array(days).fill(0);
+
+list.forEach(r=>{
+const day=Number(r.date.slice(8,10))-1;
+
+if(day>=0&&day<days){
+daily[day]+=r.type==='income'?
+r.amount:-r.amount;
+}
+});
+
+let sum=0;
+
+const data=[0,...daily.map(v=>sum+=v)];
+
+const min=Math.min(0,...data);
+const max=Math.max(0,...data);
+const range=max-min||1;
+const color=sum>=0?'#42df91':'#ff6475';
+
+const points=data.map((v,i)=>[
+8+i*260/days,
+125-(v-min)/range*110
+]);
+
+const line=points.map(p=>p.join(',')).join(' ');
+const svg=$('archiveGraph');
+
+svg.innerHTML=`
+<defs>
+<linearGradient id="archiveFill"
+x1="0%" y1="0%" x2="0%" y2="100%">
+<stop offset="0%" stop-color="${color}"
+stop-opacity=".25"/>
+<stop offset="100%" stop-color="${color}"
+stop-opacity="0"/>
+</linearGradient>
+</defs>
+`;
+
+for(let i=0;i<4;i++){
+const y=15+i*110/3;
+
+svg.innerHTML+=`
+<line x1="8" x2="268"
+y1="${y}" y2="${y}"
+stroke="#41434a"
+stroke-dasharray="4 4"/>
+
+<text x="275" y="${y+3}"
+font-size="9" fill="#a7a7ae">
+${Math.round(max-i*range/3)}
+</text>`;
+}
+
+svg.innerHTML+=`
+<polygon points="8,125 ${line} 268,125"
+fill="url(#archiveFill)"/>
+
+<polyline points="${line}"
+fill="none" stroke="${color}"
+stroke-width="2.5"
+stroke-linejoin="round"/>
+
+<line id="archiveCursor"
+y1="10" y2="130"
+stroke="#a7a7ae"
+stroke-dasharray="4 4"
+visibility="hidden"/>
+
+<circle id="archiveDot"
+r="4" fill="${color}"
+stroke="white"
+visibility="hidden"/>
+
+<text x="8" y="150"
+fill="#a7a7ae" font-size="10">1</text>
+
+<text x="138" y="150"
+fill="#a7a7ae" font-size="10">15</text>
+
+<text x="255" y="150"
+fill="#a7a7ae" font-size="10">${days}</text>
+`;
+
+$('archiveTitle').textContent=
+monthNames[month]+' '+year;
+
+$('archiveInfo').textContent=
+'Чистая прибыль: '+money(sum);
+
+$('archiveDetail').hidden=false;
+
+function archiveTouch(e){
+const rect=svg.getBoundingClientRect();
+const x=(e.clientX-rect.left)*320/rect.width;
+
+const i=Math.max(1,Math.min(days,
+Math.round((x-8)*days/260)));
+
+const p=points[i];
+
+$('archiveCursor').setAttribute('x1',p[0]);
+$('archiveCursor').setAttribute('x2',p[0]);
+$('archiveCursor').setAttribute(
+'visibility','visible');
+
+$('archiveDot').setAttribute('cx',p[0]);
+$('archiveDot').setAttribute('cy',p[1]);
+$('archiveDot').setAttribute(
+'visibility','visible');
+
+$('archiveInfo').textContent=
+i+'.'+String(month+1).padStart(2,'0')+
+'.'+year+' · '+money(data[i]);
+}
+
+svg.style.touchAction='pan-y';
+svg.onpointerdown=archiveTouch;
+
+svg.onpointermove=e=>{
+if(e.buttons||e.pointerType==='touch'){
+archiveTouch(e);
+}
+};
+
+$('archiveDetail').scrollIntoView({
+behavior:'smooth',block:'nearest'
+});
+}
+
+$('archiveYear').onchange=renderArchive;
+
+$('archiveClose').onclick=()=>{
+$('archiveDetail').hidden=true;
+};
+
+const renderBeforeArchive=render;
+
+render=function(){
+renderBeforeArchive();
+renderArchive();
+};
+
+function clearArchive(){
+$('archiveMonths').replaceChildren();
+$('archiveGraph').replaceChildren();
+$('archiveInfo').textContent='';
+$('archiveTitle').textContent='';
+$('archiveDetail').hidden=true;
+}
+
+const lockBeforeArchive=lock;
+
+lock=function(){
+lockBeforeArchive();
+clearArchive();
+};
+
+document.addEventListener(
+'visibilitychange',()=>{
+if(document.hidden)clearArchive();
+});
+
+window.addEventListener('pagehide',clearArchive);
+
+if(encryptionKey)renderArchive();
+</script>
+
 
 
 </html>
