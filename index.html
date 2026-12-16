@@ -487,5 +487,198 @@ navigator.serviceWorker.register('./sw.js')
 .catch(console.error);
 }
 </script>
+  <script>
+const faceKey = 'holovin-passkey-v1';
+
+const faceButton = document.createElement('button');
+faceButton.className = 'secondary';
+faceButton.textContent = 'Войти через Face ID';
+$('enter').after(faceButton);
+
+const setupButton = document.createElement('button');
+setupButton.className = 'secondary';
+setupButton.textContent = 'Включить Face ID';
+$('app').prepend(setupButton);
+
+const disableButton = document.createElement('button');
+disableButton.className = 'secondary';
+disableButton.textContent = 'Отключить Face ID';
+setupButton.after(disableButton);
+
+function refreshFace(){
+  const enabled = !!localStorage.getItem(faceKey);
+  faceButton.hidden = !enabled;
+  setupButton.hidden = enabled;
+  disableButton.hidden = !enabled;
+}
+
+async function faceSecret(id, challengeSalt){
+  const credential = await navigator.credentials.get({
+    publicKey:{
+      challenge:random(32),
+      rpId:location.hostname,
+      allowCredentials:[{
+        type:'public-key',
+        id:new Uint8Array(id)
+      }],
+      userVerification:'required',
+      extensions:{
+        prf:{
+          eval:{
+            first:new Uint8Array(challengeSalt)
+          }
+        }
+      }
+    }
+  });
+
+  const result = credential
+    .getClientExtensionResults()
+    .prf?.results?.first;
+
+  if(!result)throw new Error('PRF unavailable');
+
+  return crypto.subtle.importKey(
+    'raw',result,
+    {name:'AES-GCM'},
+    false,['encrypt','decrypt']
+  );
+}
+
+setupButton.onclick = async()=>{
+  if(!encryptionKey)return;
+  if(!window.PublicKeyCredential){
+    alert('Face ID недоступен');
+    return;
+  }
+
+  const pin = prompt('Подтвердите текущий PIN');
+  if(!pin)return;
+
+  try{
+    await pending;
+
+    const box = JSON.parse(
+      localStorage.getItem(vault)
+    );
+
+    const pinKey = await derive(
+      pin,new Uint8Array(box.salt)
+    );
+
+    await crypto.subtle.decrypt({
+      name:'AES-GCM',
+      iv:new Uint8Array(box.iv)
+    },pinKey,new Uint8Array(box.data));
+
+    const challengeSalt = random(32);
+
+    const credential =
+      await navigator.credentials.create({
+        publicKey:{
+          challenge:random(32),
+          rp:{
+            name:'Мои финансы',
+            id:location.hostname
+          },
+          user:{
+            id:random(32),
+            name:'owner',
+            displayName:'Мои финансы'
+          },
+          pubKeyCredParams:[
+            {type:'public-key',alg:-7},
+            {type:'public-key',alg:-257}
+          ],
+          authenticatorSelection:{
+            authenticatorAttachment:'platform',
+            residentKey:'required',
+            userVerification:'required'
+          },
+          attestation:'none',
+          extensions:{prf:{}}
+        }
+      });
+
+    const id = Array.from(
+      new Uint8Array(credential.rawId)
+    );
+
+    const secret = await faceSecret(
+      id,challengeSalt
+    );
+
+    const iv = random(12);
+
+    const wrapped = await crypto.subtle.encrypt(
+      {name:'AES-GCM',iv},
+      secret,encoder.encode(pin)
+    );
+
+    localStorage.setItem(faceKey,JSON.stringify({
+      id:id,
+      salt:Array.from(challengeSalt),
+      iv:Array.from(iv),
+      data:Array.from(new Uint8Array(wrapped))
+    }));
+
+    refreshFace();
+    alert('Биометрический вход подключён');
+
+  }catch(e){
+    alert('Не удалось подключить Face ID. PIN продолжает работать.');
+  }
+};
+
+faceButton.onclick = async()=>{
+  if(busy)return;
+
+  busy=true;
+  faceButton.disabled=true;
+  $('enter').disabled=true;
+
+  try{
+    const box = JSON.parse(
+      localStorage.getItem(faceKey)
+    );
+
+    const secret = await faceSecret(
+      box.id,box.salt
+    );
+
+    const decrypted =
+      await crypto.subtle.decrypt({
+        name:'AES-GCM',
+        iv:new Uint8Array(box.iv)
+      },secret,new Uint8Array(box.data));
+
+    if(document.hidden)throw new Error();
+
+    $('pin').value = decoder.decode(decrypted);
+    busy=false;
+    await unlock();
+
+  }catch(e){
+    $('message').textContent =
+      'Войдите с помощью PIN-кода';
+  }finally{
+    busy=false;
+    faceButton.disabled=false;
+    $('enter').disabled=false;
+    $('pin').value='';
+  }
+};
+
+disableButton.onclick = ()=>{
+  if(!encryptionKey)return;
+  if(confirm('Отключить биометрический вход?')){
+    localStorage.removeItem(faceKey);
+    refreshFace();
+  }
+};
+
+refreshFace();
+</script>
+
 </body>
 </html>
