@@ -681,4 +681,100 @@ refreshFace();
 </script>
 
 </body>
+  <script>
+const panel = $('stats');
+
+panel.innerHTML = `
+<select id="period">
+<option value="day">Сегодня</option>
+<option value="week">Текущая неделя</option>
+<option value="month" selected>За месяц</option>
+<option value="year">За год</option>
+<option value="all">За всё время</option>
+<option value="custom">Выбрать месяц</option>
+</select>
+<input type="month" id="chosenMonth" hidden>
+<div style="margin-top:20px">
+Доходы
+<h2 class="green" id="periodIncome"></h2>
+Расходы
+<h2 class="red" id="periodExpense"></h2>
+<hr>
+Чистая прибыль
+<h2 id="periodProfit"></h2>
+<small id="periodCount"></small>
+</div>
+`;
+
+function localDate(d){
+return new Date(
+d.getTime()-d.getTimezoneOffset()*60000
+).toISOString().slice(0,10);
+}
+
+$('chosenMonth').value =
+localDate(new Date()).slice(0,7);
+
+function updateStatistics(){
+const today = localDate(new Date());
+const period = $('period').value;
+const week = new Date();
+week.setDate(
+week.getDate()-((week.getDay()+6)%7)
+);
+const monday = localDate(week);
+
+$('chosenMonth').hidden =
+period !== 'custom';
+
+const filtered = records.filter(r=>{
+switch(period){
+case 'day':
+return r.date===today;
+case 'week':
+return r.date>=monday && r.date<=today;
+case 'month':
+return r.date.slice(0,7)===today.slice(0,7);
+case 'year':
+return r.date.slice(0,4)===today.slice(0,4);
+case 'custom':
+return r.date.slice(0,7)===$('chosenMonth').value;
+default:
+return true;
+}
+});
+
+let income=0, expense=0;
+
+filtered.forEach(r=>{
+if(r.type==='income')income+=r.amount;
+else expense+=r.amount;
+});
+
+const profit=income-expense;
+
+$('periodIncome').textContent=money(income);
+$('periodExpense').textContent=money(expense);
+$('periodProfit').textContent=money(profit);
+$('periodProfit').className=
+profit>=0?'green':'red';
+$('periodCount').textContent=
+'Количество операций: '+filtered.length;
+}
+
+const originalRender=render;
+
+render=function(){
+const content=Array.from(panel.childNodes);
+originalRender();
+panel.replaceChildren(...content);
+updateStatistics();
+};
+
+$('period').onchange=updateStatistics;
+$('chosenMonth').onchange=updateStatistics;
+
+updateStatistics();
+</script>
+
 </html>
