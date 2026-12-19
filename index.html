@@ -63,6 +63,14 @@ input,select,button{width:100%;padding:15px;margin-top:10px;border:0;border-radi
 #financeGraph{overflow:visible}
 .finance-nav button:nth-child(4) svg{stroke:none}
 
+/* Balance period picker: isolated to the dashboard card. */
+#balanceCard #balancePeriodToggle{display:inline-flex;align-items:center;gap:7px;background:transparent;padding:8px 0;margin:0;color:#e2e6e3;font-size:14px;font-weight:400;text-align:left;min-width:0}
+#balancePeriodChevron{font-size:16px;line-height:1;color:#e2e6e3}
+#balancePeriodMenu{background:#202227;border:1px solid #46534b;border-radius:13px;padding:4px;margin-top:8px}
+#balancePeriodMenu button{display:flex;justify-content:space-between;align-items:center;width:100%;margin:0;padding:11px 12px;background:transparent;color:#f4f5f7;font-size:14px;font-weight:500;text-align:left}
+#balancePeriodMenu button[aria-checked="true"]{background:#17382a;color:#20f36b}
+#balancePeriodMenu .period-check{visibility:hidden}
+#balancePeriodMenu button[aria-checked="true"] .period-check{visibility:visible}
 </style>
 </head>
 <body>
@@ -75,7 +83,13 @@ input,select,button{width:100%;padding:15px;margin-top:10px;border:0;border-radi
 </div>
 <main id="app" hidden>
 <header class="head dash-head"><div><h1 id="greeting">Привет 👋</h1><small>Финансы мастерской</small></div><button type="button" onclick="lock()" aria-label="Заблокировать">🔒</button></header>
-<section class="card" id="balanceCard"><div class="head"><small>Общий баланс</small><button class="dash-eye" id="eye" type="button" aria-label="Скрыть или показать суммы"></button></div>
+<section class="card" id="balanceCard"><div class="head"><button id="balancePeriodToggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="balancePeriodMenu"><span id="balancePeriodLabel">Общий баланс</span><span id="balancePeriodChevron" aria-hidden="true">⌄</span></button><button class="dash-eye" id="eye" type="button" aria-label="Скрыть или показать суммы"></button></div>
+<div id="balancePeriodMenu" role="group" aria-label="Период баланса" hidden>
+<button type="button" data-balance-period="all" role="radio" aria-checked="true">Общий баланс<span class="period-check" aria-hidden="true">✓</span></button>
+<button type="button" data-balance-period="today" role="radio" aria-checked="false">Баланс за сегодня<span class="period-check" aria-hidden="true">✓</span></button>
+<button type="button" data-balance-period="yesterday" role="radio" aria-checked="false">Баланс за вчера<span class="period-check" aria-hidden="true">✓</span></button>
+<button type="button" data-balance-period="month" role="radio" aria-checked="false">Баланс за месяц<span class="period-check" aria-hidden="true">✓</span></button>
+</div>
 <div class="balance money" id="balance"></div><div class="totals"><div><span class="dash-arrow up" aria-hidden="true">↑</span><div><small>Доходы</small><strong class="green money" id="income"></strong></div></div><div><span class="dash-arrow down" aria-hidden="true">↓</span><div><small>Расходы</small><strong class="red money" id="expense"></strong></div></div></div></section>
 <section class="card" id="goalCard"><div class="head"><strong>◎ Цель на месяц</strong><button id="changeGoal" class="money" type="button"></button></div><div class="goal-track private-content"><div id="goalProgress"></div></div><div class="goal-foot"><small id="goalDone" class="money"></small><small id="goalRemaining" class="money"></small></div></section>
 <section class="card" id="operationCard" hidden><h2 id="operationTitle">Добавить доход</h2><select id="type"><option value="income">Доход</option><option value="expense">Расход</option></select><input id="amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="Сумма в гривнах"><div id="expenseFields" class="exp-fields" hidden><label for="expenseScope">Тип расхода</label><select id="expenseScope"><option value="business">Мастерская</option><option value="personal">Личные</option></select><label for="expenseCategory">Категория</label><select id="expenseCategory"></select><input id="expenseCustom" maxlength="50" placeholder="Название новой категории" hidden><details id="inlineCategorySettings" class="pin-settings category-inline"><summary>Управление категориями</summary><p><small>Изменяйте или удаляйте категории выбранного типа расходов.</small></p><div id="inlineCategoryList"></div><label for="inlineCategoryName">Новая категория</label><input id="inlineCategoryName" maxlength="50" placeholder="Название"><button id="inlineAddCategory" type="button">Добавить категорию</button><p id="inlineCategoryMessage" role="status" style="font-size:13px;color:#a7a7ae"></p></details></div><input id="description" placeholder="Описание операции"><input id="date" type="date"><button id="addOperation" onclick="add()">Добавить</button></section>
@@ -130,7 +144,7 @@ else{if(firstPin===null){firstPin=pin;$('lockTitle').textContent='Повтори
 if(!valid(data))throw new Error();if(attempt!==session||document.hidden)return;records=data;categoryCatalog=makeCatalog(catalog,records);salt=s;encryptionKey=k;page=0;expanded=false;historyMode='day';historySelected=localDate();$('date').value=localDate();$('expenseScope').value=restoreExpenseScope();render();$('lockScreen').hidden=true;$('app').hidden=false;
 }catch(e){$('message').textContent='Неверный PIN или ошибка чтения данных'}finally{busy=false;$('enter').disabled=false}}
 function clearPinFields(){$('pinChangeForm').reset();$('pinChangeMessage').textContent='';$('pinSettings').open=false}
-function lock(){session++;$('app').hidden=true;$('lockScreen').hidden=false;encryptionKey=null;salt=null;records=[];categoryCatalog=null;clearCategorySettings();firstPin=null;page=0;expanded=false;historyMode='day';historySelected=localDate();for(const id of ['history','archiveMonths','financeGraph','archiveGraph'])$(id).replaceChildren();for(const id of ['balance','income','expense','graphProfit','graphIncome','graphExpense','graphDetails','goalDone','goalRemaining','goalProgress','changeGoal','historyIncome','historyExpense','archiveInfo','archiveTitle'])$(id).textContent='';$('goalProgress').style.width='0';$('archiveDetail').hidden=true;for(const id of ['amount','description','pin','message']){if(id==='message')$(id).textContent='';else $(id).value=''}clearPinFields();clearExpenseState();updateTitle();applyView()}
+function lock(){closeBalanceMenu();session++;$('app').hidden=true;$('lockScreen').hidden=false;encryptionKey=null;salt=null;records=[];categoryCatalog=null;clearCategorySettings();firstPin=null;page=0;expanded=false;historyMode='day';historySelected=localDate();for(const id of ['history','archiveMonths','financeGraph','archiveGraph'])$(id).replaceChildren();for(const id of ['balance','income','expense','graphProfit','graphIncome','graphExpense','graphDetails','goalDone','goalRemaining','goalProgress','changeGoal','historyIncome','historyExpense','archiveInfo','archiveTitle'])$(id).textContent='';$('goalProgress').style.width='0';$('archiveDetail').hidden=true;for(const id of ['amount','description','pin','message']){if(id==='message')$(id).textContent='';else $(id).value=''}clearPinFields();clearExpenseState();updateTitle();applyView()}
 function save(){if(!encryptionKey)return;const snapshot=JSON.parse(JSON.stringify(records)),catalog=JSON.parse(JSON.stringify(categoryCatalog)),k=encryptionKey,s=salt;pending=pending.then(async()=>{const encrypted=await encrypt(snapshot,k,s,catalog);localStorage.setItem(vault,encrypted)}).catch(()=>alert('Ошибка сохранения. Сделайте резервную копию.'));render();return pending}
 function add(){if(!encryptionKey||busy)return;const amount=Number($('amount').value),date=$('date').value;if(!Number.isFinite(amount)||amount<0.01){alert('Введите правильную сумму');return}if(!date){alert('Выберите дату');return}const now=new Date(),type=$('type').value;const category=type==='expense'?readExpenseFields(false):null;if(type==='expense'&&!category)return;records.unshift({id:Date.now()+Math.random(),type,amount:Math.round(amount*100)/100,description:$('description').value.trim()||'Без описания',date,time:localTime(now),...(category||{})});if(category){rememberCategory(category.expenseScope,category.category);expenseSelected=date;fillExpenseOptions(false,category.category);$('expenseCustom').value=''}$('amount').value='';$('description').value='';historySelected=date;save()}
 function removeRecord(id){if(encryptionKey&&!busy&&confirm('Удалить операцию?')){records=records.filter(r=>r.id!==id);save()}}
@@ -173,9 +187,53 @@ function renderArchive(){if(!encryptionKey)return;const select=$('archiveYear'),
 function showArchive(year,month){if(!encryptionKey)return;const rs=monthRecords(year,month),t=sums(rs),from=localDate(new Date(year,month,1)),to=localDate(new Date(year,month+1,0));$('archiveTitle').textContent=monthNames[month]+' '+year;$('archiveInfo').textContent='Чистая прибыль: '+money(t.income-t.expense);$('archiveDetail').hidden=false;graph($('archiveGraph'),graphData(from,to,rs),$('archiveInfo'));$('archiveDetail').scrollIntoView({behavior:'smooth',block:'nearest'})}
 $('archiveYear').onchange=renderArchive;$('archiveClose').onclick=()=>$('archiveDetail').hidden=true;
 const icons=['<path d="M3 10 12 3l9 7v11h-6v-7H9v7H3z"/>','<circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/>','<circle cx="12" cy="12" r="9"/><path d="M7 12h10"/>','<rect x="1" y="15" width="4" height="7" rx="1.3" fill="#20f36b" stroke="none"/><rect x="7" y="11" width="4" height="11" rx="1.3" fill="#ff3e51" stroke="none"/><rect x="13" y="6" width="4" height="16" rx="1.3" fill="#20f36b" stroke="none"/><rect x="19" y="1" width="4" height="21" rx="1.3" fill="#ff3e51" stroke="none"/>','<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>'];
-['Главная','Доходы','Расходы','Статистика','Настройки'].forEach((name,i)=>{const b=el('button');b.type='button';b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[i]+'</svg>'+name;b.onclick=()=>{if(!encryptionKey)return;page=i;expanded=false;if(i===1||i===2){$('type').value=i===1?'income':'expense';$('operationTitle').textContent=i===1?'Добавить доход':'Добавить расход';$('date').value=localDate()}applyView();window.scrollTo(0,0)};$('nav').append(b)});
+['Главная','Доходы','Расходы','Статистика','Настройки'].forEach((name,i)=>{const b=el('button');b.type='button';b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[i]+'</svg>'+name;b.onclick=()=>{if(!encryptionKey)return;page=i;expanded=false;closeBalanceMenu();if(i===0)renderBalance();if(i===1||i===2){$('type').value=i===1?'income':'expense';$('operationTitle').textContent=i===1?'Добавить доход':'Добавить расход';$('date').value=localDate()}applyView();window.scrollTo(0,0)};$('nav').append(b)});
 function applyView(){syncHistoryCollapse();const visible=page===0?['balanceCard','goalCard','statisticsCard','historyCard']:page===1?['operationCard','historyCard']:page===2?['operationCard','expenseCard','historyCard']:page===3?['statisticsCard','expenseCard','archiveCard','historyCard']:['settingsCard'];for(const id of ['balanceCard','goalCard','operationCard','statisticsCard','historyCard','archiveCard','settingsCard','expenseCard'])$(id).hidden=!visible.includes(id);syncExpenseFields();$('historyTitle').textContent=page===0&&!expanded?'Последние операции':'История операций';$('showAll').hidden=page!==0||expanded;Array.from($('nav').children).forEach((b,i)=>b.classList.toggle('active',i===page))}
-function render(){if(!encryptionKey)return;const t=sums(records);$('balance').textContent=money(t.income-t.expense);$('income').textContent=money(t.income);$('expense').textContent=money(t.expense);updateGoal();renderGraph();renderArchive();renderHistory();renderExpenses();renderCategorySettings();applyView()}
+const balancePeriodKey='holovin-balance-period-v1';
+const balancePeriodLabels={all:'Общий баланс',today:'Баланс за сегодня',yesterday:'Баланс за вчера',month:'Баланс за месяц'};
+let balancePeriod='all';
+try{const saved=localStorage.getItem(balancePeriodKey);if(Object.hasOwn(balancePeriodLabels,saved))balancePeriod=saved}catch(e){}
+function balanceRecords(rs,period,now=new Date()){
+  const today=localDate(now);
+  if(period==='today')return rs.filter(r=>r.date===today);
+  if(period==='yesterday'){const d=new Date(now);d.setDate(d.getDate()-1);const yesterday=localDate(d);return rs.filter(r=>r.date===yesterday)}
+  if(period==='month')return rs.filter(r=>r.date.slice(0,7)===today.slice(0,7)&&r.date<=today);
+  return rs;
+}
+function closeBalanceMenu(){ $('balancePeriodMenu').hidden=true;$('balancePeriodToggle').setAttribute('aria-expanded','false');$('balancePeriodChevron').textContent='⌄' }
+function syncBalancePeriod(){
+  $('balancePeriodLabel').textContent=balancePeriodLabels[balancePeriod];
+  $('balancePeriodMenu').querySelectorAll('button').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.balancePeriod===balancePeriod)));
+}
+function renderBalance(){
+  if(!encryptionKey)return;
+  syncBalancePeriod();
+  const t=sums(balanceRecords(records,balancePeriod));
+  $('balance').textContent=money(t.income-t.expense);
+  $('income').textContent=money(t.income);
+  $('expense').textContent=money(t.expense);
+}
+$('balancePeriodToggle').onclick=()=>{
+  if(!encryptionKey)return;
+  const menu=$('balancePeriodMenu');
+  if(!menu.hidden){closeBalanceMenu();return}
+  menu.hidden=false;$('balancePeriodToggle').setAttribute('aria-expanded','true');$('balancePeriodChevron').textContent='⌃';
+};
+$('balancePeriodMenu').querySelectorAll('button').forEach(b=>b.onclick=()=>{
+  if(!encryptionKey)return;
+  const period=b.dataset.balancePeriod;
+  if(!Object.hasOwn(balancePeriodLabels,period))return;
+  balancePeriod=period;
+  try{localStorage.setItem(balancePeriodKey,period)}catch(e){console.warn('Не удалось сохранить период баланса',e)}
+  closeBalanceMenu();renderBalance();$('balancePeriodToggle').focus();
+});
+document.addEventListener('click',e=>{if(!$('balancePeriodMenu').hidden&&!$('balancePeriodMenu').contains(e.target)&&!$('balancePeriodToggle').contains(e.target))closeBalanceMenu()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('balancePeriodMenu').hidden){closeBalanceMenu();$('balancePeriodToggle').focus()}});
+window.addEventListener('focus',()=>{if(encryptionKey)renderBalance()});
+let balanceRenderedDate=localDate();
+setInterval(()=>{const day=localDate();if(day!==balanceRenderedDate){balanceRenderedDate=day;if(encryptionKey)renderBalance()}},30000);
+syncBalancePeriod();
+function render(){if(!encryptionKey)return;renderBalance();updateGoal();renderGraph();renderArchive();renderHistory();renderExpenses();renderCategorySettings();applyView()}
 function updateEye(){const hidden=$('app').classList.contains('privacy-mode');$('eye').innerHTML='<svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>'+(hidden?'<path d="M3 3l18 18"/>':'')+'</svg>';$('eye').setAttribute('aria-pressed',String(hidden))}
 $('eye').onclick=()=>{$('app').classList.toggle('privacy-mode');if($('app').classList.contains('privacy-mode'))closeExpenseEdit();updateEye()};
 function updateName(){const name=localStorage.getItem(profileKey)||'';$('greeting').textContent=name?'Привет, '+name+' 👋':'Привет 👋';$('profileName').value=name}
